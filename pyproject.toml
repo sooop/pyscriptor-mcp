@@ -1,0 +1,11 @@
+[project]
+name = "pyscriptor"
+version = "0.1.0"
+description = "MCP server for Python code execution and REPL interaction using Jupyter kernels"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "mcp[cli]>=1.14.0",
+    "jupyter-client>=8.6.0",
+    "ipykernel>=6.29.0",
+]
