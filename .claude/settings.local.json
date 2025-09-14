@@ -1,7 +1,13 @@
 {
   "permissions": {
     "allow": [
-      "Bash(/c/Python/Python313/python.exe -c \"\nfrom python_executor import PythonExecutor\n\nexecutor = PythonExecutor()\nprint(''=== Testing New Multi-Method py_execute ===\\n'')\n\n# Test simple calculation\nprint(''Test 1: Simple calculation'')\nresult = executor.execute(''print(2 + 2)'')\nprint(''Method used successfully:'', ''repl'' if ''Out['' in result.stdout else ''other'')\nprint(''Result:'', result.to_dict())\nprint()\n\n# Test variable assignment and access\nprint(''Test 2: Variables'')\nresult2 = executor.execute(''x = 10; y = 5; print(f\"\"x + y = {x + y}\"\")'')\nprint(''Result:'', result2.to_dict())\nprint()\n\n# Test error handling\nprint(''Test 3: Error handling'')\nresult3 = executor.execute(''print(undefined_var)'')\nprint(''Result:'', result3.to_dict())\nprint()\n\nprint(''All tests completed successfully!'')\n\")"
+      "Bash(/c/Python/Python313/python.exe debug_simple_execution.py)",
+      "Bash(/c/Python/Python313/python.exe test_enhanced_debug.py)",
+      "Bash(/c/Python/Python313/python.exe test_multiline_fix.py)",
+      "Bash(/c/Python/Python313/python.exe test_mcp_multiline.py)",
+      "Bash(/c/Python/Python313/python.exe test_mcp_both.py)",
+      "Bash(/c/Python/Python313/python.exe -u -c \"print(''Hello from execute!'')\")",
+      "Bash(/c/Python/Python313/python.exe -u -c \"result = 2 + 2\nprint(f\"\"2 + 2 = {result}\"\")\")"
     ],
     "deny": [],
     "ask": []

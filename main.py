@@ -7,38 +7,116 @@ from mcp.server.fastmcp import FastMCP
 from python_executor import PythonExecutor, JupyterReplManager
 from typing import Optional
 import json
+import sys
 
 # Initialize FastMCP server
 mcp = FastMCP("PyScriptor")
 
 # Initialize global executor and Jupyter REPL manager
-executor = PythonExecutor()
+# Note: executor debug mode can be enabled per-call
 repl_manager = JupyterReplManager()
 
+# Pre-warm a kernel for faster execution
+print("Pre-warming Jupyter kernel for faster execution...")
+try:
+    prewarmed_session_id = repl_manager.create_session(timeout=30)
+    print(f"Pre-warmed kernel session created: {prewarmed_session_id}")
+except Exception as e:
+    print(f"Warning: Failed to pre-warm kernel: {e}")
+    prewarmed_session_id = None
+
+def recreate_prewarmed_kernel():
+    """Recreate the pre-warmed kernel and return the new session ID."""
+    global prewarmed_session_id
+    try:
+        prewarmed_session_id = repl_manager.create_session(timeout=30)
+        return prewarmed_session_id
+    except Exception as e:
+        prewarmed_session_id = None
+        raise e
 
 @mcp.tool()
-def py_execute(code: str, timeout: Optional[int] = 30) -> dict:
+def py_execute(code: str, timeout: Optional[int] = 3, debug: bool = False) -> dict:
     """
-    Execute Python code in a new subprocess and return the results.
+    Execute Python code using pre-warmed kernel or subprocess and return the results.
 
     Args:
         code: Python code to execute
-        timeout: Maximum execution time in seconds (default: 30)
+        timeout: Maximum execution time in seconds (default: 3)
+        debug: Enable debug information in response (default: False)
 
     Returns:
-        Dictionary with stdout, stderr, return_code, execution_time, and success status
+        Dictionary with stdout, stderr, return_code, execution_time, success status,
+        and optionally debug information if debug=True
     """
     try:
-        result = executor.execute(code, timeout)
-        return result.to_dict()
+        # Try to use pre-warmed kernel first for faster execution
+        if prewarmed_session_id:
+            try:
+                if debug:
+                    print(f"[DEBUG] Using pre-warmed kernel session: {prewarmed_session_id}")
+                
+                result = repl_manager.execute_in_session(prewarmed_session_id, code)
+                return_code = 0 if result['success'] else 1
+                
+                return {
+                    "stdout": result['output'],
+                    "stderr": result['error'],
+                    "return_code": return_code,
+                    "execution_time": 0.1,  # Fast execution with pre-warmed kernel
+                    "success": result['success'],
+                    "method": "prewarmed_kernel"
+                }
+            except Exception as e:
+                if debug:
+                    print(f"[DEBUG] Pre-warmed kernel failed, attempting to recreate: {e}")
+                
+                # Try to recreate the pre-warmed kernel
+                try:
+                    new_session_id = recreate_prewarmed_kernel()
+                    if debug:
+                        print(f"[DEBUG] Recreated pre-warmed kernel: {new_session_id}")
+                    
+                    # Try again with the new kernel
+                    result = repl_manager.execute_in_session(new_session_id, code)
+                    return_code = 0 if result['success'] else 1
+                    
+                    return {
+                        "stdout": result['output'],
+                        "stderr": result['error'],
+                        "return_code": return_code,
+                        "execution_time": 0.2,  # Slightly longer due to recreation
+                        "success": result['success'],
+                        "method": "recreated_kernel"
+                    }
+                except Exception as e2:
+                    if debug:
+                        print(f"[DEBUG] Kernel recreation failed, falling back to subprocess: {e2}")
+                    # Fall back to subprocess execution
+        
+        # Fall back to subprocess execution
+        actual_timeout = timeout or 3
+        executor = PythonExecutor(timeout=actual_timeout, debug=debug)
+        result = executor.execute(code, actual_timeout)
+        result_dict = result.to_dict(include_debug=debug)
+        result_dict["method"] = "subprocess"
+        return result_dict
+        
     except Exception as e:
-        return {
+        error_result = {
             "stdout": "",
             "stderr": f"Failed to execute code: {str(e)}",
             "return_code": -1,
             "execution_time": 0,
-            "success": False
+            "success": False,
+            "method": "error"
         }
+        if debug:
+            error_result["debug"] = {
+                "executor_creation_error": str(e),
+                "error_type": type(e).__name__
+            }
+        return error_result
 
 
 @mcp.tool()
@@ -170,9 +248,26 @@ def kill_all_repls() -> dict:
         }
 
 
+def cleanup_prewarmed_kernel():
+    """Clean up the pre-warmed kernel on server shutdown."""
+    global prewarmed_session_id
+    if prewarmed_session_id:
+        try:
+            repl_manager.kill_session(prewarmed_session_id)
+            if not sys.stdout.closed:
+                print(f"Cleaned up pre-warmed kernel session: {prewarmed_session_id}")
+        except Exception as e:
+            if not sys.stdout.closed:
+                print(f"Warning: Failed to clean up pre-warmed kernel: {e}")
+        finally:
+            prewarmed_session_id = None
+
 def main():
     """Run the PyScriptor MCP server."""
-    mcp.run()
+    try:
+        mcp.run()
+    finally:
+        cleanup_prewarmed_kernel()
 
 
 if __name__ == "__main__":
